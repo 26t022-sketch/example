@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>지구과학 I: 식현상 항성 밝기 변화 시뮬레이션</title>
+    <!-- Plotly.js -->
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <!-- VPython / GlowScript (WebVPython support) -->
+    <script src="https://www.glowscript.org/lib/jquery/2.1/jquery.min.js"></script>
+    <script src="https://www.glowscript.org/lib/jquery/2.1/jquery-ui.custom.min.js"></script>
+    <script src="https://www.glowscript.org/package/glow.3.2.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0e1117;
+            --card-bg: #161b22;
+            --sidebar-bg: #1f242d;
+            --accent-color: #ff9d00;
+            --text-color: #e6edf3;
+            --text-secondary: #8b949e;
+            --border-color: #30363d;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Sidebar Styling */
+        .sidebar {
+            width: 320px;
+            background-color: var(--sidebar-bg);
+            padding: 24px;
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        .sidebar h2 {
+            font-size: 1.25rem;
+            color: var(--accent-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .control-group label {
+            font-size: 0.9rem;
+            color: var(--text-color);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .control-group label span.val {
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        .control-group input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent-color);
+            cursor: pointer;
+        }
+
+        /* Main Content Layout */
+        .main-content {
+            flex-grow: 1;
+            padding: 24px 36px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            overflow-y: auto;
+        }
+
+        .header {
+            margin-bottom: 8px;
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            color: #ffffff;
+            margin-bottom: 6px;
+        }
+
+        .header p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        /* Metric Cards */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+        }
+
+        .metric-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px 20px;
+        }
+
+        .metric-card .title {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+        }
+
+        .metric-card .value {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: var(--accent-color);
+        }
+
+        /* Visualizations Section */
+        .vis-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 1024px) {
+            .vis-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .vis-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .vis-card h3 {
+            font-size: 1.1rem;
+            margin-bottom: 16px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #plotly-chart {
+            width: 100%;
+            height: 380px;
+        }
+
+        #webvpython-container {
+            width: 100%;
+            height: 380px;
+            border-radius: 6px;
+            overflow: hidden;
+            background-color: #000;
+            position: relative;
+        }
+
+        /* Formula Info Box */
+        .info-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 20px;
+        }
+
+        .info-card h3 {
+            font-size: 1.05rem;
+            color: var(--accent-color);
+            margin-bottom: 10px;
+        }
+
+        .info-card p {
+            font-size: 0.95rem;
+            line-height: 1.6;
+            color: var(--text-secondary);
+        }
+
+        .math-eq {
+            font-family: 'Times New Roman', serif;
+            font-style: italic;
+            font-weight: bold;
+            color: #ffffff;
+            background: #21262d;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 사이드바: 슬라이더 컨트롤 -->
+    <div class="sidebar">
+        <h2>🎛️ 변수 설정</h2>
+        
+        <div class="control-group">
+            <label for="r_planet">행성 반경 (지구 반경, R<sub>⊕</sub>) <span class="val" id="r_planet_val">1.0</span></label>
+            <input type="range" id="r_planet" min="0.5" max="25.0" step="0.1" value="1.0">
+        </div>
+
+        <div class="control-group">
+            <label for="r_star">항성 반경 (태양 반경, R<sub>⊙</sub>) <span class="val" id="r_star_val">1.0</span></label>
+            <input type="range" id="r_star" min="0.3" max="3.0" step="0.1" value="1.0">
+        </div>
+
+        <div class="control-group">
+            <label for="distance">행성과 항성 사이 거리 (AU) <span class="val" id="distance_val">0.10</span></label>
+            <input type="range" id="distance" min="0.02" max="1.0" step="0.01" value="0.10">
+        </div>
+
+        <div class="control-group">
+            <label for="temp">항성의 온도 (1,000 K) <span class="val" id="temp_val">5.8</span></label>
+            <input type="range" id="temp" min="2.0" max="40.0" step="0.1" value="5.8">
+        </div>
+
+        <div class="control-group">
+            <label for="speed">공전 속도 조절 <span class="val" id="speed_val">1.0x</span></label>
+            <input type="range" id="speed" min="0.2" max="3.0" step="0.1" value="1.0">
+        </div>
+    </div>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <div class="main-content">
+        <div class="header">
+            <h1>🌌 지구과학 I : 식현상과 항성 밝기 변화 시뮬레이션</h1>
+            <p>외계 행성이 항성 앞을 지나갈 때 발생하는 정사영 면적 변화에 따른 밝기 감소(Transit Light Curve) 시뮬레이션</p>
+        </div>
+
+        <!-- 핵심 산출 지표 -->
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <div class="title">최대 밝기 감소율 (ΔI / I)</div>
+                <div class="value" id="metric-drop">0.0084 %</div>
+            </div>
+            <div class="metric-card">
+                <div class="title">항성 표면 온도</div>
+                <div class="value" id="metric-temp">5,800 K</div>
+            </div>
+            <div class="metric-card">
+                <div class="title">행성/항성 반경 비 (R<sub>p</sub> / R<sub>s</sub>)</div>
+                <div class="value" id="metric-ratio">0.0092</div>
+            </div>
+        </div>
+
+        <!-- 시각화 영역: Plotly 그래프 & WebVPython 3D 애니메이션 -->
+        <div class="vis-grid">
+            <div class="vis-card">
+                <h3>📉 항성의 상대적 밝기 변화 (Plotly)</h3>
+                <div id="plotly-chart"></div>
+            </div>
+            <div class="vis-card">
+                <h3>🪐 3D 공전 궤도 애니메이션 (WebVPython)</h3>
+                <div id="webvpython-container"></div>
+            </div>
+        </div>
+
+        <!-- 원리 설명 카드 -->
+        <div class="info-card">
+            <h3>📐 정사영 공식을 적용한 원리</h3>
+            <p>
+                외계 행성 탐사 방법 중 **식현상(Transit)** 이용 방식은 행성이 항성 전면을 통과할 때 항성의 빛을 가려 밝기가 어두워지는 현상을 관측합니다.<br>
+                관측자 시선 방향에 수직인 단면(정사영)을 기준으로 볼 때, 가려지는 면적 비는 다음과 같습니다:<br>
+                <span class="math-eq">밝기 감소율 (ΔI / I) = (행성 단면적 / 항성 단면적) = (R<sub>p</sub> / R<sub>s</sub>)<sup>2</sup></span><br>
+                위 시뮬레이션에서는 행성이 항성을 횡단할 때 가려지는 정사영 교집합 면적을 실시간 연산하여 광도 곡선(Light Curve)을 출력합니다.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // 상수 정의 (1 태양 반경 ≈ 109 지구 반경)
+        const R_SUN_IN_EARTH = 109.0;
+
+        // UI 엘리먼트 참조
+        const inputs = {
+            r_planet: document.getElementById('r_planet'),
+            r_star: document.getElementById('r_star'),
+            distance: document.getElementById('distance'),
+            temp: document.getElementById('temp'),
+            speed: document.getElementById('speed')
+        };
+
+        const values = {
+            r_planet: document.getElementById('r_planet_val'),
+            r_star: document.getElementById('r_star_val'),
+            distance: document.getElementById('distance_val'),
+            temp: document.getElementById('temp_val'),
+            speed: document.getElementById('speed_val')
+        };
+
+        const metrics = {
+            drop: document.getElementById('metric-drop'),
+            temp: document.getElementById('metric-temp'),
+            ratio: document.getElementById('metric-ratio')
+        };
+
+        // 슬라이더 변경 시 텍스트 업데이트
+        Object.keys(inputs).forEach(key => {
+            inputs[key].addEventListener('input', (e) => {
+                let suffix = '';
+                if (key === 'speed') suffix = 'x';
+                values[key].innerText = parseFloat(e.target.value).toFixed(key === 'distance' ? 2 : 1) + suffix;
+                updateSimulation();
+            });
+        });
+
+        // WebVPython / GlowScript 3D 씬 설정
+        let scene, star3D, planet3D, orbitTrail;
+        let angle = 0;
+
+        function initVPython() {
+            const container = document.getElementById('webvpython-container');
+            container.innerHTML = ''; // 초기화
+
+            window.__context = { glowscript_container: $(container) };
+            
+            scene = canvas({
+                width: container.clientWidth,
+                height: container.clientHeight,
+                background: color.black,
+                fov: 0.8
+            });
+
+            // 3D 차원 표현 (항성, 행성)
+            star3D = sphere({
+                pos: vec(0, 0, 0),
+                radius: 1.5,
+                color: vec(1, 0.8, 0.2),
+                emissive: true
+            });
+
+            // 항성 주위 빛 표현 (Point Light)
+            local_light({ pos: vec(0,0,0), color: vec(1,0.9,0.7) });
+
+            planet3D = sphere({
+                pos: vec(3, 0, 0),
+                radius: 0.3,
+                color: vec(0.2, 0.6, 1.0)
+            });
+
+            // 궤도 가이드 라인
+            orbitTrail = ring({
+                pos: vec(0, 0, 0),
+                axis: vec(0, 1, 0),
+                radius: 4,
+                thickness: 0.02,
+                color: vec(0.4, 0.4, 0.4)
+            });
+
+            // 시선 방향을 약간 기울여 보기 좋게 조정 (식현상은 z축 수평 횡단)
+            scene.camera.pos = vec(0, 1.2, 7.5);
+            scene.camera.follow(star3D);
+        }
+
+        // Plotly 차트 초기화
+        function initPlotly() {
+            const trace = {
+                x: [],
+                y: [],
+                mode: 'lines',
+                name: '상대 광도',
+                line: { color: '#ff9d00', width: 3.5 }
+            };
+
+            const layout = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                margin: { t: 20, r: 20, l: 50, b: 40 },
+                xaxis: {
+                    title: '시간 (시간 단위)',
+                    color: '#8b949e',
+                    gridcolor: '#21262d',
+                    zerolinecolor: '#30363d',
+                    range: [-5, 5]
+                },
+                yaxis: {
+                    title: '상대적 밝기 (Relative Flux)',
+                    color: '#8b949e',
+                    gridcolor: '#21262d',
+                    zerolinecolor: '#30363d',
+                    tickformat: '.4f'
+                }
+            };
+
+            const config = { responsive: true, displayModeBar: false };
+            Plotly.newPlot('plotly-chart', [trace], layout, config);
+        }
+
+        // 수치 계산 및 시뮬레이션 갱신
+        function updateSimulation() {
+            const Rp_earth = parseFloat(inputs.r_planet.value);
+            const Rs_sun = parseFloat(inputs.r_star.value);
+            const dist_au = parseFloat(inputs.distance.value);
+            const temp_k = parseFloat(inputs.temp.value);
+
+            // 반지름 단위 변환 (태양 반경 기준)
+            const Rp_sun = Rp_earth / R_SUN_IN_EARTH;
+            const radius_ratio = Rp_sun / Rs_sun;
+
+            // 정사영 최대 밝기 감소율: (Rp / Rs)^2
+            const max_drop = Math.min(Math.pow(radius_ratio, 2), 1.0);
+
+            // Metrics 표기 업데이트
+            metrics.drop.innerText = (max_drop * 100).toFixed(4) + ' %';
+            metrics.temp.innerText = (temp_k * 1000).toLocaleString() + ' K';
+            metrics.ratio.innerText = radius_ratio.toFixed(4);
+
+            // 온도에 따른 항성 색상 계산
+            let starColor = vec(1, 0.8, 0.3);
+            if (temp_k < 4.0) starColor = vec(1, 0.4, 0.2); // Cool (Reddish)
+            else if (temp_k > 10.0) starColor = vec(0.5, 0.7, 1); // Hot (Blueish)
+
+            if (star3D) {
+                star3D.radius = 1.0 + (Rs_sun - 1.0) * 0.4;
+                star3D.color = starColor;
+            }
+
+            if (planet3D) {
+                // 시각적 강조를 위한 행성 크기 스케일링
+                planet3D.radius = Math.max(0.12, 0.2 * Math.sqrt(Rp_earth));
+            }
+
+            // 광도 곡선 데이터 생성 (정사영 교집합 기반 계산)
+            const timeArr = [];
+            const fluxArr = [];
+            const steps = 300;
+            const orbitR = 4.0; // 3D 뷰 궤도 반지름
+            
+            // 항성과 행성의 상대적 정사영 거리 연산
+            for (let i = 0; i <= steps; i++) {
+                const t = -5 + (10 * i / steps);
+                timeArr.push(t);
+
+                // x축 이동 위치 (중심 0)
+                const x = t * 0.8; 
+                const d = Math.abs(x); // 항성 중심과의 정사영 거리
+
+                const r_s_proj = 1.2; // 시각적 스케일
+                const r_p_proj = r_s_proj * radius_ratio;
+
+                let flux = 1.0;
+                if (d < (r_s_proj + r_p_proj)) {
+                    if (d <= Math.abs(r_s_proj - r_p_proj)) {
+                        // 완전히 안으로 진입
+                        flux = 1.0 - max_drop;
+                    } else {
+                        // 걸쳐서 지나갈 때 (부분 식현상 - 보간)
+                        const overlap = (r_s_proj + r_p_proj - d) / (2 * r_p_proj);
+                        const clampedOverlap = Math.max(0, Math.min(1, overlap));
+                        flux = 1.0 - (max_drop * clampedOverlap);
+                    }
+                }
+                fluxArr.push(flux);
+            }
+
+            // Plotly 그래프 업데이트
+            const yMin = Math.max(0.0, 1.0 - (max_drop * 1.3));
+            const yMax = 1.0005;
+
+            Plotly.update('plotly-chart', {
+                x: [timeArr],
+                y: [fluxArr]
+            }, {
+                'yaxis.range': [yMin, yMax]
+            });
+        }
+
+        // WebVPython 애니메이션 루프
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!planet3D || !orbitTrail) return;
+
+            const speedMultiplier = parseFloat(inputs.speed.value);
+            angle += 0.015 * speedMultiplier;
+
+            const orbitR = 4.0;
+            // 궤도 계산 (x-z 평면 공전, z=0을 지나갈 때 Transit 발생)
+            const x = orbitR * Math.cos(angle);
+            const z = orbitR * Math.sin(angle);
+
+            planet3D.pos = vec(x, 0, z);
+
+            // 통과 시점 표시선 위치 지정
+            orbitTrail.radius = orbitR;
+        }
+
+        // 초기화 실행
+        window.addEventListener('load', () => {
+            initPlotly();
+            try {
+                initVPython();
+            } catch (e) {
+                console.warn("WebVPython Engine load delayed:", e);
+            }
+            updateSimulation();
+            animate();
+        });
+
+        // 창 크기 변경 시 그래프 크기 조절
+        window.addEventListener('resize', () => {
+            Plotly.Plots.resize('plotly-chart');
+        });
+    </script>
+</body>
+</html>
